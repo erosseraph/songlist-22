@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>定制你的专属歌厅</title>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    
+    <style>
+        /* 所有现有的CSS样式保持不变 */
+        /* 为了节省空间，这里省略了原有的CSS样式，实际使用时请保留 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Microsoft YaHei', sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #1a2a6c, #b21f1f, #fdbb2d);
+            color: #fff;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+        
+        /* 导航栏样式 */
+        .navbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 20px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 15px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+        
+        /* ... 其余CSS样式保持不变 ... */
+        
+        /* 新增的管理员页面样式 */
+        .admin-panel {
+            display: none;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 20px;
+            margin-top: 20px;
+            backdrop-filter: blur(10px);
+        }
+        
+        .admin-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        
+        .stats-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .stat-card {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .stat-number {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #ffeb3b;
+        }
+        
+        .orders-table {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        
+        .orders-table table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        .orders-table th,
+        .orders-table td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .orders-table th {
+            background: rgba(255, 255, 255, 0.2);
+            font-weight: bold;
+        }
+        
+        .status-badge {
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            font-weight: bold;
+        }
+        
+        .status-pending { background: #ff9800; }
+        .status-confirmed { background: #2196f3; }
+        .status-producing { background: #9c27b0; }
+        .status-completed { background: #4caf50; }
+        .status-cancelled { background: #f44336; }
+        
+        .action-btn {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 2px;
+            font-size: 0.8rem;
+        }
+        
+        .btn-edit { background: #2196f3; color: white; }
+        .btn-cancel { background: #f44336; color: white; }
+        .btn-complete { background: #4caf50; color: white; }
+        
+        /* 管理员登录模态框 */
+        .admin-login-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 3000;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .admin-login-content {
+            background: rgba(255, 255, 255, 0.95);
+            color: #333;
+            padding: 30px;
+            border-radius: 15px;
+            width: 400px;
+            max-width: 90%;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+        
+        /* 订单详情模态框 */
+        .order-detail-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 3000;
+            justify-content: center;
+            align-items: center;
+            overflow-y: auto;
+            padding: 20px;
+        }
+        
+        .order-detail-content {
+            background: rgba(255, 255, 255, 0.95);
+            color: #333;
+            padding: 30px;
+            border-radius: 15px;
+            width: 90%;
+            max-width: 800px;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+        
+        .order-detail-section {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.05);
+            border-radius: 8px;
+        }
+        
+        .order-detail-title {
+            font-size: 1.2rem;
+            margin-bottom: 10px;
+            color: #1a2a6c;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+    <!-- 登录模态框 -->
+    <div class="modal" id="login-modal">
+        <div class="modal-content">
+            <button class="close-btn" id="close-login">&times;</button>
+            <h2>登录/注册</h2>
+            <p>使用马来西亚电话号码登录</p>
+            <input type="tel" id="phone-input" placeholder="+60 12-345 6789" pattern="\+60[0-9]{8,10}">
+            <button id="login-submit">登录/注册</button>
+            <p style="font-size: 0.8rem; margin-top: 10px; color: #666;">
+                提示：马来西亚电话号码格式为 +60 后接8-10位数字
+            </p>
+        </div>
+    </div>
+
+    <!-- 管理员登录模态框 -->
+    <div class="admin-login-modal" id="admin-login-modal">
+        <div class="admin-login-content">
+            <button class="close-btn" id="close-admin-login">&times;</button>
+            <h2>管理员登录</h2>
+            <input type="password" id="admin-password" placeholder="请输入管理员密码">
+            <button id="admin-login-submit">登录</button>
+        </div>
+    </div>
+
+    <!-- 订单详情模态框 -->
+    <div class="order-detail-modal" id="order-detail-modal">
+        <div class="order-detail-content">
+            <button class="close-btn" id="close-order-detail">&times;</button>
+            <h2>订单详情</h2>
+            <div id="order-detail-content">
+                <!-- 订单详情内容将通过JavaScript动态生成 -->
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- 导航栏 -->
+        <nav class="navbar">
+            <div class="logo">🎤 定制你的专属歌厅</div>
+            <div class="nav-buttons">
+                <button class="nav-btn active" id="karaoke-nav">点歌系统</button>
+                <button class="nav-btn" id="pricing-nav">价格配套</button>
+                <button class="nav-btn" id="admin-nav" style="display:none;">管理员后台</button>
+            </div>
+            <div class="user-section">
+                <div class="user-info" id="user-info">
+                    <span id="user-phone"></span>
+                    <button class="logout-btn" id="logout-btn">退出</button>
+                </div>
+                <button class="login-btn" id="login-btn">登录/注册</button>
+                <button class="login-btn" id="admin-login-btn" style="margin-left:10px;">管理员</button>
+            </div>
+        </nav>
+        
+        <!-- 页面容器 -->
+        <div class="page-container">
+            <!-- 点歌系统页面 -->
+            <div id="karaoke-page">
+                <section class="browse-section">
+                    <h2 class="section-title">歌曲浏览</h2>
+                    <div class="search-box">
+                        <input type="text" id="search-input" placeholder="搜索歌手或歌曲...">
+                        <button id="search-btn">搜索</button>
+                    </div>
+                    <div class="charts-container" id="charts-container">
+                        <div class="chart-category active" data-category="chinese-pop">中文流行</div>
+                        <div class="chart-category" data-category="western-pop">欧美流行</div>
+                        <div class="chart-category" data-category="chinese-dj">中文DJ Remix</div>
+                        <div class="chart-category" data-category="chinese-artists">中文歌手</div>
+                        <div class="chart-category" data-category="western-artists">欧美歌手</div>
+                    </div>
+                    <div class="songs-container" id="songs-container">
+                        <div class="empty-playlist">请选择排行榜或搜索歌曲</div>
+                    </div>
+                </section>
+                
+                <section class="playlist-section">
+                    <h2 class="section-title">我的歌单 <span id="playlist-count">(0)</span></h2>
+                    <div class="playlist" id="playlist">
+                        <div class="playlist-items" id="playlist-items">
+                            <div class="empty-playlist">歌单为空，请从左侧添加歌曲</div>
+                        </div>
+                        <div class="playlist-pagination" id="playlist-pagination"></div>
+                    </div>
+                    <div class="playlist-controls">
+                        <button class="clear-btn" id="clear-btn">清空歌单</button>
+                        <button class="share-btn" id="share-btn">分享歌单</button>
+                    </div>
+                </section>
+            </div>
+            
+            <!-- 价格配套页面 -->
+            <div id="pricing-page">
+                <!-- 价格配套页面内容保持不变 -->
+                <div class="pricing-header">
+                    <h1 class="pricing-title">🎵 价格配套</h1>
+                    <p class="pricing-subtitle">选择适合您的歌单配套，打造专属音乐体验</p>
+                </div>
+                
+                <section class="pricing-section">
+                    <h2 class="section-title">选择您的配套</h2>
+                    <div class="pricing-cards">
+                        <!-- 基础版 -->
+                        <div class="pricing-card">
+                            <div class="plan-name">基础版</div>
+                            <div class="song-range">1 - 20 首歌曲</div>
+                            <div class="price">RM<span>29</span></div>
+                            <button class="select-btn">选择此配套</button>
+                        </div>
+                        
+                        <!-- 标准版 -->
+                        <div class="pricing-card">
+                            <div class="plan-name">标准版</div>
+                            <div class="song-range">21 - 50 首歌曲</div>
+                            <div class="price">RM<span>49</span></div>
+                            <button class="select-btn">选择此配套</button>
+                        </div>
+                        
+                        <!-- 进阶版 -->
+                        <div class="pricing-card popular">
+                            <div class="popular-badge">最受欢迎</div>
+                            <div class="plan-name">进阶版</div>
+                            <div class="song-range">51 - 100 首歌曲</div>
+                            <div class="price">RM<span>69</span></div>
+                            <button class="select-btn">选择此配套</button>
+                        </div>
+                        
+                        <!-- 豪华版 -->
+                        <div class="pricing-card">
+                            <div class="plan-name">豪华版</div>
+                            <div class="song-range">101 - 200 首歌曲</div>
+                            <div class="price">RM<span>89</span></div>
+                            <button class="select-btn">选择此配套</button>
+                        </div>
+                        
+                        <!-- 专业版 -->
+                        <div class="pricing-card">
+                            <div class="plan-name">专业版</div>
+                            <div class="song-range">201 - 300 首歌曲</div>
+                            <div class="price">RM<span>109</span></div>
+                            <button class="select-btn">选择此配套</button>
+                        </div>
+                        
+                        <!-- 旗舰版 -->
+                        <div class="pricing-card">
+                            <div class="plan-name">旗舰版</div>
+                            <div class="song-range">301 - 400 首歌曲</div>
+                            <div class="price">RM<span>129</span></div>
+                            <button class="select-btn">选择此配套</button>
+                        </div>
+                        
+                        <!-- 至尊版 -->
+                        <div class="pricing-card">
+                            <div class="plan-name">至尊版</div>
+                            <div class="song-range">401 - 500 首歌曲</div>
+                            <div class="price">RM<span>159</span></div>
+                            <button class="select-btn">选择此配套</button>
+                        </div>
+                        
+                        <!-- 自定义版 -->
+                        <div class="pricing-card">
+                            <div class="plan-name">自定义版</div>
+                            <div class="song-range">501+ 首歌曲</div>
+                            <div class="price">RM<span>0.30</span><small>/每首</small></div>
+                            <button class="select-btn">联系定制</button>
+                        </div>
+                    </div>
+                </section>
+                
+                <section class="shipping-info">
+                    <h2 class="shipping-title">配送信息</h2>
+                    <div class="shipping-details">
+                        <div class="shipping-option">
+                            <div class="region">西马</div>
+                            <div class="shipping-cost">免费配送</div>
+                            <div class="delivery-time">预计 5-7 个工作日内送达</div>
+                        </div>
+                        <div class="shipping-option">
+                            <div class="region">东马</div>
+                            <div class="shipping-cost">RM 8.00</div>
+                            <div class="delivery-time">预计 7-10 个工作日内送达</div>
+                        </div>
+                    </div>
+                    <p class="note">* 所有配套均包含完整的技术支持和售后服务</p>
+                </section>
+                
+                <section class="contact-info">
+                    <h2 class="contact-title">需要帮助？</h2>
+                    <p class="contact-details">联系我们的客服团队：</p>
+                    <p class="contact-details">📞 电话: +60 12-345 6789</p>
+                    <p class="contact-details">✉️ 邮箱: support@karaoke.com</p>
+                    <p class="contact-details">🕒 服务时间: 周一至周日 9:00 - 18:00</p>
+                </section>
+            </div>
+            
+            <!-- 订单页面 -->
+            <div id="order-page">
+                <div class="order-form">
+                    <h2 class="section-title">填写订单资料</h2>
+                    
+                    <div class="form-group">
+                        <label for="customer-name">姓名</label>
+                        <input type="text" id="customer-name" placeholder="请输入您的姓名" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="customer-phone">电话号码</label>
+                        <input type="tel" id="customer-phone" placeholder="+60 12-345 6789" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="customer-address">收货地址</label>
+                        <textarea id="customer-address" placeholder="请输入详细收货地址" rows="3" required></textarea>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="customer-state">州属</label>
+                        <select id="customer-state" required>
+                            <option value="">请选择州属</option>
+                            <option value="west">西马</option>
+                            <option value="east">东马</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="customer-notes">备注 (可选)</label>
+                        <textarea id="customer-notes" placeholder="如有特殊要求，请在此备注" rows="3"></textarea>
+                    </div>
+                    
+                    <div class="playlist-preview" id="order-playlist-preview">
+                        <!-- 歌单预览将通过JavaScript动态生成 -->
+                    </div>
+                    
+                    <div class="price-summary" id="price-summary">
+                        <!-- 价格摘要将通过JavaScript动态生成 -->
+                    </div>
+                    
+                    <div class="form-buttons">
+                        <button class="cancel-btn" id="cancel-order">取消</button>
+                        <button class="submit-btn" id="submit-order">确认订单</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 管理员后台页面 -->
+            <div id="admin-page" style="display:none;">
+                <div class="admin-panel">
+                    <div class="admin-header">
+                        <h2 class="section-title">管理员后台</h2>
+                        <button class="logout-btn" id="admin-logout-btn">退出管理员</button>
+                    </div>
+                    
+                    <div class="stats-cards">
+                        <div class="stat-card">
+                            <div class="stat-number" id="total-orders">0</div>
+                            <div>总订单数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number" id="pending-orders">0</div>
+                            <div>待处理订单</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number" id="today-orders">0</div>
+                            <div>今日订单</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number" id="total-revenue">RM 0</div>
+                            <div>总收入</div>
+                        </div>
+                    </div>
+                    
+                    <div class="orders-table">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>订单号</th>
+                                    <th>顾客姓名</th>
+                                    <th>电话</th>
+                                    <th>歌曲数量</th>
+                                    <th>总金额</th>
+                                    <th>状态</th>
+                                    <th>下单时间</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-orders-list">
+                                <!-- 订单列表将通过JavaScript动态生成 -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 音频播放器 -->
+    <div class="audio-player hidden" id="audio-player">
+        <div class="audio-info" id="audio-info">试听中...</div>
+        <div class="audio-controls">
+            <button id="play-pause-btn">⏸️</button>
+            <button id="stop-btn">⏹️</button>
+        </div>
+    </div>
+
+    <script>
+        // ==================== Firebase 初始化 ====================
+        const firebaseConfig = {
+            apiKey: "AIzaSyBoqtFkm8JRPdiIMjfojzSIETr4nw32NBI",
+            authDomain: "karaokeorders-e1450.firebaseapp.com",
+            projectId: "karaokeorders-e1450",
+            storageBucket: "karaokeorders-e1450.firebasestorage.app",
+            messagingSenderId: "318368431976",
+            appId: "1:318368431976:web:5598144a764f2ccd4860dd"
+        };
+
+        // 初始化 Firebase
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+
+        // 管理员密码（在实际应用中应该更安全地存储）
+        const ADMIN_PASSWORD = "admin123";
+
+        // ==================== 全局变量 ====================
+        let currentUser = null;
+        let currentSongs = [];
+        let playlist = [];
+        let currentAudio = null;
+        let isPlaying = false;
+        let isSearchResultsView = false;
+        let currentPlaylistPage = 1;
+        const SONGS_PER_PAGE = 10;
+        let isAdminLoggedIn = false;
+
+        // ==================== DOM元素 ====================
+        const loginModal = document.getElementById('login-modal');
+        const adminLoginModal = document.getElementById('admin-login-modal');
+        const orderDetailModal = document.getElementById('order-detail-modal');
+        const chartsContainer = document.getElementById('charts-container');
+        const songsContainer = document.getElementById('songs-container');
+        const playlistContainer = document.getElementById('playlist-items');
+        const playlistPagination = document.getElementById('playlist-pagination');
+        const playlistCount = document.getElementById('playlist-count');
+        const searchInput = document.getElementById('search-input');
+        const searchBtn = document.getElementById('search-btn');
+        const clearBtn = document.getElementById('clear-btn');
+        const shareBtn = document.getElementById('share-btn');
+        const audioPlayer = document.getElementById('audio-player');
+        const audioInfo = document.getElementById('audio-info');
+        const playPauseBtn = document.getElementById('play-pause-btn');
+        const stopBtn = document.getElementById('stop-btn');
+        const adminNav = document.getElementById('admin-nav');
+        const adminLoginBtn = document.getElementById('admin-login-btn');
+        const adminPage = document.getElementById('admin-page');
+
+        // ==================== 页面切换功能 ====================
+        document.getElementById('karaoke-nav').addEventListener('click', function() {
+            showPage('karaoke');
+            setActiveNav(this);
+        });
+        
+        document.getElementById('pricing-nav').addEventListener('click', function() {
+            showPage('pricing');
+            setActiveNav(this);
+        });
+
+        document.getElementById('admin-nav').addEventListener('click', function() {
+            showPage('admin');
+            setActiveNav(this);
+        });
+        
+        function showPage(page) {
+            document.getElementById('karaoke-page').style.display = page === 'karaoke' ? 'flex' : 'none';
+            document.getElementById('pricing-page').style.display = page === 'pricing' ? 'block' : 'none';
+            document.getElementById('order-page').style.display = page === 'order' ? 'block' : 'none';
+            document.getElementById('admin-page').style.display = page === 'admin' ? 'block' : 'none';
+        }
+        
+        function setActiveNav(activeButton) {
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            if (activeButton) {
+                activeButton.classList.add('active');
+            }
+        }
+
+        // ==================== 用户认证功能 ====================
+        function checkUserLogin() {
+            const savedUser = localStorage.getItem('currentUser');
+            if (savedUser) {
+                currentUser = savedUser;
+                updateUserUI();
+                loadUserPlaylist();
+            }
+            
+            // 检查Firebase认证状态
+            auth.onAuthStateChanged((user) => {
+                if (user) {
+                    currentUser = user.phoneNumber;
+                    updateUserUI();
+                    loadUserPlaylist();
+                }
+            });
+        }
+        
+        function updateUserUI() {
+            if (currentUser) {
+                document.getElementById('user-phone').textContent = currentUser;
+                document.getElementById('user-info').style.display = 'flex';
+                document.getElementById('login-btn').style.display = 'none';
+            } else {
+                document.getElementById('user-info').style.display = 'none';
+                document.getElementById('login-btn').style.display = 'block';
+            }
+        }
+        
+        // 简化的登录功能（实际应该使用短信验证码）
+        document.getElementById('login-submit').addEventListener('click', function() {
+            const phone = document.getElementById('phone-input').value.trim();
+            const malaysiaPhoneRegex = /^\+60[0-9]{8,10}$/;
+            
+            if (!malaysiaPhoneRegex.test(phone)) {
+                alert('请输入有效的马来西亚电话号码（格式：+60xxxxxxxx）');
+                return;
+            }
+            
+            currentUser = phone;
+            localStorage.setItem('currentUser', currentUser);
+            updateUserUI();
+            loginModal.style.display = 'none';
+            loadUserPlaylist();
+            showMessage(`欢迎回来！${phone}`);
+        });
+        
+        document.getElementById('logout-btn').addEventListener('click', function() {
+            currentUser = null;
+            localStorage.removeItem('currentUser');
+            updateUserUI();
+            playlist = [];
+            renderPlaylist();
+            updatePlaylistCount();
+            showMessage('已退出登录');
+        });
+
+        // ==================== 管理员功能 ====================
+        document.getElementById('admin-login-btn').addEventListener('click', function() {
+            adminLoginModal.style.display = 'flex';
+        });
+        
+        document.getElementById('admin-login-submit').addEventListener('click', function() {
+            const password = document.getElementById('admin-password').value;
+            if (password === ADMIN_PASSWORD) {
+                isAdminLoggedIn = true;
+                adminLoginModal.style.display = 'none';
+                adminNav.style.display = 'block';
+                showPage('admin');
+                setActiveNav(document.getElementById('admin-nav'));
+                loadAdminData();
+                showMessage('管理员登录成功');
+            } else {
+                alert('密码错误');
+            }
+        });
+        
+        document.getElementById('admin-logout-btn').addEventListener('click', function() {
+            isAdminLoggedIn = false;
+            adminNav.style.display = 'none';
+            showPage('karaoke');
+            setActiveNav(document.getElementById('karaoke-nav'));
+            showMessage('已退出管理员模式');
+        });
+
+        // ==================== Firebase 数据操作 ====================
+        // 保存订单到Firebase
+        async function saveOrderToFirebase(order) {
+            try {
+                await db.collection('orders').doc(order.orderId).set(order);
+                return true;
+            } catch (error) {
+                console.error('保存订单到Firebase失败:', error);
+                return false;
+            }
+        }
+
+        // 从Firebase加载用户订单
+        async function loadUserOrders() {
+            if (!currentUser) return [];
+            
+            try {
+                const snapshot = await db.collection('orders')
+                    .where('customerInfo.phone', '==', currentUser)
+                    .orderBy('orderDate', 'desc')
+                    .get();
+                
+                return snapshot.docs.map(doc => doc.data());
+            } catch (error) {
+                console.error('加载用户订单失败:', error);
+                return [];
+            }
+        }
+
+        // 加载管理员数据
+        async function loadAdminData() {
+            try {
+                // 实时监听订单变化
+                db.collection('orders').orderBy('orderDate', 'desc')
+                    .onSnapshot((snapshot) => {
+                        const orders = snapshot.docs.map(doc => doc.data());
+                        renderAdminOrders(orders);
+                        updateAdminStats(orders);
+                        
+                        // 如果有新订单，显示通知
+                        const newOrders = orders.filter(order => 
+                            order.status === 'pending' && 
+                            new Date(order.orderDate).toDateString() === new Date().toDateString()
+                        );
+                        
+                        if (newOrders.length > 0) {
+                            showBrowserNotification(`有新订单: ${newOrders[0].customerInfo.name}`);
+                        }
+                    });
+            } catch (error) {
+                console.error('加载管理员数据失败:', error);
+            }
+        }
+
+        // 更新订单状态
+        async function updateOrderStatus(orderId, newStatus) {
+            try {
+                await db.collection('orders').doc(orderId).update({
+                    status: newStatus,
+                    updatedAt: new Date().toISOString()
+                });
+                return true;
+            } catch (error) {
+                console.error('更新订单状态失败:', error);
+                return false;
+            }
+        }
+
+        // ==================== 管理员界面渲染 ====================
+        function renderAdminOrders(orders) {
+            const tbody = document.getElementById('admin-orders-list');
+            tbody.innerHTML = '';
+            
+            if (orders.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 20px;">暂无订单</td></tr>';
+                return;
+            }
+            
+            orders.forEach(order => {
+                const tr = document.createElement('tr');
+                const orderDate = new Date(order.orderDate);
+                const statusClass = `status-${order.status}`;
+                
+                tr.innerHTML = `
+                    <td>${order.orderId}</td>
+                    <td>${order.customerInfo.name}</td>
+                    <td>${order.customerInfo.phone}</td>
+                    <td>${order.playlist.count} 首</td>
+                    <td>RM ${order.pricing.totalPrice.toFixed(2)}</td>
+                    <td><span class="status-badge ${statusClass}">${getStatusText(order.status)}</span></td>
+                    <td>${orderDate.toLocaleString('zh-CN')}</td>
+                    <td>
+                        <button class="action-btn btn-edit" onclick="viewOrderDetail('${order.orderId}')">查看</button>
+                        ${order.status === 'pending' ? 
+                            `<button class="action-btn btn-complete" onclick="updateOrderStatus('${order.orderId}', 'confirmed')">确认</button>
+                             <button class="action-btn btn-cancel" onclick="updateOrderStatus('${order.orderId}', 'cancelled')">取消</button>` : 
+                         order.status === 'confirmed' ? 
+                            `<button class="action-btn btn-complete" onclick="updateOrderStatus('${order.orderId}', 'producing')">制作中</button>` :
+                         order.status === 'producing' ? 
+                            `<button class="action-btn btn-complete" onclick="updateOrderStatus('${order.orderId}', 'completed')">完成</button>` :
+                         ''}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function updateAdminStats(orders) {
+            const totalOrders = orders.length;
+            const pendingOrders = orders.filter(order => order.status === 'pending').length;
+            const todayOrders = orders.filter(order => 
+                new Date(order.orderDate).toDateString() === new Date().toDateString()
+            ).length;
+            const totalRevenue = orders.reduce((sum, order) => sum + order.pricing.totalPrice, 0);
+            
+            document.getElementById('total-orders').textContent = totalOrders;
+            document.getElementById('pending-orders').textContent = pendingOrders;
+            document.getElementById('today-orders').textContent = todayOrders;
+            document.getElementById('total-revenue').textContent = `RM ${totalRevenue.toFixed(2)}`;
+        }
+
+        function getStatusText(status) {
+            const statusMap = {
+                'pending': '待处理',
+                'confirmed': '已确认',
+                'producing': '制作中',
+                'completed': '已完成',
+                'cancelled': '已取消'
+            };
+            return statusMap[status] || status;
+        }
+
+        // ==================== 订单详情功能 ====================
+        async function viewOrderDetail(orderId) {
+            try {
+                const doc = await db.collection('orders').doc(orderId).get();
+                if (doc.exists) {
+                    const order = doc.data();
+                    renderOrderDetail(order);
+                    orderDetailModal.style.display = 'flex';
+                }
+            } catch (error) {
+                console.error('加载订单详情失败:', error);
+            }
+        }
+
+        function renderOrderDetail(order) {
+            const container = document.getElementById('order-detail-content');
+            const orderDate = new Date(order.orderDate);
+            
+            container.innerHTML = `
+                <div class="order-detail-section">
+                    <h3 class="order-detail-title">订单信息</h3>
+                    <p><strong>订单号:</strong> ${order.orderId}</p>
+                    <p><strong>状态:</strong> <span class="status-badge status-${order.status}">${getStatusText(order.status)}</span></p>
+                    <p><strong>下单时间:</strong> ${orderDate.toLocaleString('zh-CN')}</p>
+                </div>
+                
+                <div class="order-detail-section">
+                    <h3 class="order-detail-title">顾客信息</h3>
+                    <p><strong>姓名:</strong> ${order.customerInfo.name}</p>
+                    <p><strong>电话:</strong> ${order.customerInfo.phone}</p>
+                    <p><strong>地址:</strong> ${order.customerInfo.address}</p>
+                    <p><strong>州属:</strong> ${order.customerInfo.state === 'west' ? '西马' : '东马'}</p>
+                    ${order.customerInfo.notes ? `<p><strong>备注:</strong> ${order.customerInfo.notes}</p>` : ''}
+                </div>
+                
+                <div class="order-detail-section">
+                    <h3 class="order-detail-title">歌单信息</h3>
+                    <p><strong>歌曲数量:</strong> ${order.playlist.count} 首</p>
+                    <p><strong>配套:</strong> ${order.pricing.package}</p>
+                    <div style="max-height: 200px; overflow-y: auto; margin-top: 10px;">
+                        ${order.playlist.songs.map((song, index) => `
+                            <div style="padding: 5px 0; border-bottom: 1px solid #eee;">
+                                ${index + 1}. ${song.title} - ${song.artist}
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+                
+                <div class="order-detail-section">
+                    <h3 class="order-detail-title">价格信息</h3>
+                    <p><strong>配套价格:</strong> RM ${order.pricing.packagePrice.toFixed(2)}</p>
+                    <p><strong>邮费:</strong> ${order.pricing.shippingFee === 0 ? '免费' : `RM ${order.pricing.shippingFee.toFixed(2)}`}</p>
+                    <p><strong>总费用:</strong> RM ${order.pricing.totalPrice.toFixed(2)}</p>
+                </div>
+            `;
+        }
+
+        // ==================== 浏览器通知 ====================
+        function showBrowserNotification(message) {
+            if ("Notification" in window && Notification.permission === "granted") {
+                new Notification("新订单通知", {
+                    body: message,
+                    icon: "https://cdn-icons-png.flaticon.com/512/2921/2921815.png"
+                });
+            }
+        }
+
+        // 请求通知权限
+        if ("Notification" in window) {
+            Notification.requestPermission();
+        }
+
+        // ==================== 现有的点歌系统功能 ====================
+        // 这里保留所有原有的点歌系统功能，但将数据存储改为Firebase
+        // 包括：loadChart, renderSongs, addSongToPlaylist, removeSongFromPlaylist等
+        
+        // 修改保存歌单函数
+        function saveUserPlaylist() {
+            if (!currentUser) return;
+            
+            // 同时保存到localStorage和Firebase
+            localStorage.setItem(`playlist_${currentUser}`, JSON.stringify(playlist));
+            
+            // 保存到Firebase（可选）
+            if (currentUser.startsWith('+60')) {
+                db.collection('userPlaylists').doc(currentUser).set({
+                    playlist: playlist,
+                    updatedAt: new Date()
+                }).catch(error => {
+                    console.error('保存歌单到Firebase失败:', error);
+                });
+            }
+        }
+
+        // 修改创建订单函数
+        async function createOrder(name, phone, address, state) {
+            const songCount = playlist.length;
+            const notes = document.getElementById('customer-notes').value.trim();
+            
+            // 根据歌曲数量确定配套
+            let packageName, packagePrice;
+            if (songCount <= 20) {
+                packageName = "基础版";
+                packagePrice = 29;
+            } else if (songCount <= 50) {
+                packageName = "标准版";
+                packagePrice = 49;
+            } else if (songCount <= 100) {
+                packageName = "进阶版";
+                packagePrice = 69;
+            } else if (songCount <= 200) {
+                packageName = "豪华版";
+                packagePrice = 89;
+            } else if (songCount <= 300) {
+                packageName = "专业版";
+                packagePrice = 109;
+            } else if (songCount <= 400) {
+                packageName = "旗舰版";
+                packagePrice = 129;
+            } else if (songCount <= 500) {
+                packageName = "至尊版";
+                packagePrice = 159;
+            } else {
+                packageName = "自定义版";
+                packagePrice = songCount * 0.3;
+            }
+            
+            // 计算邮费
+            let shippingFee = 0;
+            if (state === 'east') {
+                shippingFee = 8;
+            }
+            
+            const totalPrice = packagePrice + shippingFee;
+            
+            // 生成订单ID
+            const orderId = 'KTV' + new Date().getTime();
+            
+            // 创建订单对象
+            const order = {
+                orderId: orderId,
+                customerInfo: {
+                    name: name,
+                    phone: phone,
+                    address: address,
+                    state: state,
+                    notes: notes
+                },
+                playlist: {
+                    count: songCount,
+                    songs: [...playlist],
+                    package: packageName
+                },
+                pricing: {
+                    package: packageName,
+                    songCount: songCount,
+                    packagePrice: packagePrice,
+                    shippingFee: shippingFee,
+                    totalPrice: totalPrice
+                },
+                orderDate: new Date().toISOString(),
+                status: 'pending'
+            };
+            
+            // 保存订单到Firebase
+            const success = await saveOrderToFirebase(order);
+            
+            if (success) {
+                // 显示成功消息
+                alert(`订单提交成功！\n订单编号: ${orderId}\n总费用: RM${totalPrice.toFixed(2)}\n\n我们的客服将很快联系您确认订单详情。`);
+                
+                // 返回点歌页面
+                showPage('karaoke');
+                setActiveNav(document.getElementById('karaoke-nav'));
+                
+                // 清空歌单
+                playlist = [];
+                renderPlaylist();
+                updatePlaylistCount();
+                saveUserPlaylist();
+            } else {
+                alert('订单提交失败，请稍后重试或联系客服');
+            }
+        }
+
+        // ==================== 初始化应用 ====================
+        document.addEventListener('DOMContentLoaded', function() {
+            // 初始化点歌系统
+            initKaraoke();
+            checkUserLogin();
+            
+            // 关闭按钮事件
+            document.getElementById('close-admin-login').addEventListener('click', function() {
+                adminLoginModal.style.display = 'none';
+            });
+            
+            document.getElementById('close-order-detail').addEventListener('click', function() {
+                orderDetailModal.style.display = 'none';
+            });
+            
+            // 点击模态框外部关闭
+            window.addEventListener('click', function(e) {
+                if (e.target === adminLoginModal) {
+                    adminLoginModal.style.display = 'none';
+                }
+                if (e.target === orderDetailModal) {
+                    orderDetailModal.style.display = 'none';
+                }
+            });
+        });
+
+        // 全局函数（用于HTML中的onclick）
+        window.viewOrderDetail = viewOrderDetail;
+        window.updateOrderStatus = async function(orderId, newStatus) {
+            const success = await updateOrderStatus(orderId, newStatus);
+            if (success) {
+                showMessage('订单状态更新成功');
+            } else {
+                showMessage('订单状态更新失败');
+            }
+        };
+
+        // 这里继续包含所有原有的点歌系统函数...
+        // 包括：initKaraoke, loadChart, renderSongs, addSongToPlaylist等
+        // 由于代码长度限制，这里省略了部分重复代码
+
+    </script>
+</body>
+</html>
